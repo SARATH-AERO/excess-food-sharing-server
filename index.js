@@ -46,7 +46,10 @@ const verifyToken = (req, res, next) => {
 
 
 
-const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.qbl5b3c.mongodb.net/?retryWrites=true&w=majority`;
+const uri1 = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.qbl5b3c.mongodb.net/?retryWrites=true&w=majority`;
+
+
+const uri = process.env.MONGO_URI;
 
 const client = new MongoClient(uri, {
     serverApi: {
@@ -56,18 +59,28 @@ const client = new MongoClient(uri, {
     }
 });
 
-const donnerFoodCollection = client.db("CommunityFoodSharing").collection("donatedFoods");
-const requestedFoodCollection = client.db("CommunityFoodSharing").collection("RequestedFoods");
+
+const donnerFoodCollection = client.db("MyFoodSharingDB").collection("donatedFoods");
+const requestedFoodCollection = client.db("MyFoodSharingDB").collection("RequestedFoods");
+
 
 
 
 async function run() {
     try {
-        // await client.connect();
+        await client.connect();
+        console.log("✅ MongoDB connected successfully");
 
 
-
-
+        app.get('/test-insert', async (req, res) => {
+            const result = await donnerFoodCollection.insertOne({
+              food_name: "Test Food",
+              donator_name: "Sarath",
+              food_status: "Available"
+            });
+            res.send(result);
+          });
+          
         // Auth API, Create token and set it to browser cookie
         app.post('/jwt', async (req, res) => {
 
@@ -76,8 +89,8 @@ async function run() {
 
             res.cookie('token', token, {
                 httpOnly: true,
-                secure: true,
-                sameSite: 'none'
+                secure: process.env.NODE_ENV === 'production', // only HTTPS in prod
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax'
             })
                 .send({ success: true })
         })
@@ -99,17 +112,47 @@ async function run() {
 
 
         // add food by Donner 
+        // app.post('/donner-add-foods', verifyToken, async (req, res) => {
+        //     const newFood = req.body;
+
+        //     if (req.user.email !== req.query?.verifyUserEmail) {
+        //         return res.status(403).send({ message: 'forbidden access' });
+        //     }
+
+        //     const result = await donnerFoodCollection.insertOne(newFood);
+        //     res.send(result)
+        // })
+        // add food by Donner end
+
+        app.use((req, res, next) => {
+            console.log(`Incoming request: ${req.method} ${req.url}`);
+            next();
+          });
+          
+
         app.post('/donner-add-foods', verifyToken, async (req, res) => {
             const newFood = req.body;
-
+        
+            console.log('🍱 New food received:', newFood);
+            console.log('👤 Decoded user email:', req.user.email);
+            console.log('📧 Query email:', req.query?.verifyUserEmail);
+        
+            // 🔍 Debug mismatch case
             if (req.user.email !== req.query?.verifyUserEmail) {
+                console.log('🚫 Email mismatch — forbidden access');
                 return res.status(403).send({ message: 'forbidden access' });
             }
-
-            const result = await donnerFoodCollection.insertOne(newFood);
-            res.send(result)
-        })
-        // add food by Donner end
+        
+            try {
+                const result = await donnerFoodCollection.insertOne(newFood);
+                console.log('✅ Food inserted:', result.insertedId);
+                res.send(result);
+            } catch (err) {
+                console.error('❌ Error inserting food:', err.message);
+                res.status(500).send({ message: 'Internal server error' });
+            }
+        });
+        
 
 
 
