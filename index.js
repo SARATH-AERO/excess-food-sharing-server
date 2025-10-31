@@ -301,7 +301,7 @@ async function run() {
 
         // get foods for a food requester
         app.get('/get-requested-foods', verifyToken, async (req, res) => {
-            const query = { food_requester_email: req.query?.userEmail }
+            const query = { donator_email : req.query?.userEmail }
 
             if (req.user.email !== req.query?.userEmail) {
                 return res.status(403).send({ message: 'forbidden access' });
